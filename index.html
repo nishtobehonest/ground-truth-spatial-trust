@@ -1,0 +1,1292 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Ground Truth — Geospatial Trust Layer</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+  :root {
+    --bg:           #0f0f14;
+    --surface:      #1a1a24;
+    --surface2:     #22223a;
+    --border:       rgba(97, 51, 190, 0.25);
+    --border-hover: rgba(97, 51, 190, 0.55);
+    --purple:       #6133BE;
+    --purple-light: rgba(97, 51, 190, 0.15);
+    --teal:         #00d4aa;
+    --teal-dim:     rgba(0, 212, 170, 0.15);
+    --amber:        #f5a623;
+    --amber-dim:    rgba(245, 166, 35, 0.15);
+    --red:          #e74c3c;
+    --red-dim:      rgba(231, 76, 60, 0.15);
+    --text:         #f0f0f5;
+    --text-muted:   #8888aa;
+    --text-faint:   #55556a;
+    --radius:       10px;
+    --header-h:     58px;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: 'Inter', system-ui, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    height: 100vh;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* ─── HEADER ─── */
+  header {
+    height: var(--header-h);
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    padding: 0 20px;
+    gap: 16px;
+    flex-shrink: 0;
+    z-index: 1000;
+  }
+
+  .logo {
+    font-size: 18px;
+    font-weight: 700;
+    letter-spacing: -0.3px;
+    color: var(--text);
+  }
+
+  .logo span { color: var(--purple); }
+
+  .tagline {
+    font-size: 12px;
+    color: var(--text-muted);
+    font-weight: 400;
+    border-left: 1px solid var(--border);
+    padding-left: 16px;
+  }
+
+  .four-questions {
+    margin-left: auto;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    background: var(--purple-light);
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    padding: 5px 14px;
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--text-muted);
+    white-space: nowrap;
+  }
+
+  .four-questions .check { color: var(--teal); }
+  .four-questions .ask   { color: var(--amber); font-weight: 700; }
+
+  /* ─── SCENARIO BAR ─── */
+  .scenario-bar {
+    background: rgba(26, 26, 36, 0.95);
+    border-bottom: 1px solid rgba(97, 51, 190, 0.15);
+    display: flex;
+    align-items: center;
+    padding: 0 20px;
+    height: 36px;
+    gap: 10px;
+    flex-shrink: 0;
+    font-size: 11px;
+    overflow: hidden;
+  }
+
+  .scenario-item {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    color: var(--text-muted);
+    white-space: nowrap;
+  }
+
+  .scenario-label {
+    color: var(--text-faint);
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    font-size: 10px;
+  }
+
+  .scenario-sep { color: var(--text-faint); }
+
+  .scenario-status {
+    margin-left: auto;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--amber);
+    font-weight: 500;
+    font-size: 11px;
+  }
+
+  .status-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--amber);
+    animation: blink 1.8s ease-in-out infinite;
+  }
+
+  @keyframes blink {
+    0%, 100% { opacity: 1; }
+    50%       { opacity: 0.3; }
+  }
+
+  /* ─── MAIN LAYOUT ─── */
+  main {
+    flex: 1;
+    display: grid;
+    grid-template-columns: 1fr 400px;
+    overflow: hidden;
+  }
+
+  /* ─── MAP ─── */
+  #map {
+    width: 100%;
+    height: 100%;
+    z-index: 1;
+  }
+
+  .leaflet-container { background: #0f0f14; }
+
+  /* ─── MAP LEGEND ─── */
+  .map-legend {
+    background: rgba(26, 26, 36, 0.92);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px 14px;
+    font-size: 11px;
+    backdrop-filter: blur(8px);
+  }
+
+  .map-legend-title {
+    font-size: 10px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.6px;
+    color: var(--text-faint);
+    margin-bottom: 7px;
+  }
+
+  .map-legend-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 5px;
+    color: var(--text-muted);
+    font-weight: 500;
+  }
+
+  .map-legend-item:last-child { margin-bottom: 0; }
+
+  .legend-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+
+  .legend-dot.approved { background: var(--teal); }
+  .legend-dot.flagged  { background: var(--amber); }
+  .legend-dot.blocked  { background: var(--red); opacity: 0.75; }
+
+  .map-legend-hint {
+    margin-top: 8px;
+    padding-top: 7px;
+    border-top: 1px solid rgba(255,255,255,0.06);
+    font-size: 10px;
+    color: var(--text-faint);
+  }
+
+  /* ─── PANEL ─── */
+  #panel {
+    background: var(--surface);
+    border-left: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  /* ─── SLIDER SECTION ─── */
+  .slider-section {
+    padding: 16px 18px 14px;
+    border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+  }
+
+  .slider-label-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    margin-bottom: 10px;
+  }
+
+  .slider-title {
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.8px;
+    color: var(--text-muted);
+    margin-bottom: 3px;
+  }
+
+  .slider-desc {
+    font-size: 11px;
+    color: var(--text-faint);
+    max-width: 240px;
+    line-height: 1.4;
+  }
+
+  .slider-value {
+    font-size: 22px;
+    font-weight: 700;
+    color: var(--purple);
+    line-height: 1;
+  }
+
+  input[type=range] {
+    -webkit-appearance: none;
+    width: 100%;
+    height: 4px;
+    border-radius: 2px;
+    background: linear-gradient(to right, var(--purple) var(--pct, 70%), var(--surface2) var(--pct, 70%));
+    outline: none;
+    cursor: pointer;
+    margin: 8px 0 4px;
+  }
+
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: var(--purple);
+    border: 2px solid var(--bg);
+    box-shadow: 0 0 0 3px rgba(97,51,190,0.3);
+    cursor: pointer;
+    transition: box-shadow 0.15s;
+  }
+
+  input[type=range]::-webkit-slider-thumb:hover {
+    box-shadow: 0 0 0 5px rgba(97,51,190,0.4);
+  }
+
+  .threshold-zones {
+    display: flex;
+    gap: 6px;
+    margin-top: 10px;
+  }
+
+  .zone-pill {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    background: var(--surface2);
+    border: 1px solid transparent;
+    border-radius: 6px;
+    padding: 5px 8px;
+    font-size: 11px;
+    font-weight: 500;
+    transition: background 0.2s;
+  }
+
+  .zone-pill.approved { border-color: rgba(0,212,170,0.3); color: var(--teal); }
+  .zone-pill.flagged  { border-color: rgba(245,166,35,0.3); color: var(--amber); }
+  .zone-pill.blocked  { border-color: rgba(231,76,60,0.3);  color: var(--red); }
+
+  .zone-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+  .approved .zone-dot { background: var(--teal); }
+  .flagged  .zone-dot { background: var(--amber); }
+  .blocked  .zone-dot { background: var(--red); }
+
+  .zone-count { margin-left: auto; font-weight: 700; font-size: 13px; }
+
+  /* ─── QUEUE SECTION ─── */
+  .queue-header {
+    padding: 12px 18px 8px;
+    flex-shrink: 0;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .queue-header-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 4px;
+  }
+
+  .queue-title {
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.8px;
+    color: var(--text-muted);
+  }
+
+  .queue-badge {
+    background: var(--amber-dim);
+    border: 1px solid rgba(245,166,35,0.4);
+    color: var(--amber);
+    font-size: 11px;
+    font-weight: 700;
+    border-radius: 10px;
+    padding: 2px 8px;
+  }
+
+  .queue-desc {
+    font-size: 11px;
+    color: var(--text-faint);
+    line-height: 1.4;
+  }
+
+  .queue-list {
+    flex: 1;
+    overflow-y: auto;
+    padding: 10px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    scrollbar-width: thin;
+    scrollbar-color: var(--border) transparent;
+  }
+
+  .queue-list::-webkit-scrollbar { width: 4px; }
+  .queue-list::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+  /* ─── DETECTION CARD ─── */
+  .det-card {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 12px 14px;
+    cursor: pointer;
+    transition: border-color 0.2s, background 0.2s, transform 0.15s;
+    position: relative;
+    overflow: hidden;
+    flex-shrink: 0;
+  }
+
+  .det-card:hover {
+    border-color: var(--border-hover);
+    background: #26263d;
+  }
+
+  .det-card.highlighted {
+    border-color: var(--amber);
+    background: rgba(245,166,35,0.08);
+    box-shadow: 0 0 0 2px rgba(245,166,35,0.25);
+  }
+
+  @keyframes pulse-border {
+    0%   { box-shadow: 0 0 0 0 rgba(245,166,35,0.7); }
+    70%  { box-shadow: 0 0 0 8px rgba(245,166,35,0); }
+    100% { box-shadow: 0 0 0 0 rgba(245,166,35,0); }
+  }
+
+  .det-card.pulse { animation: pulse-border 0.8s ease-out; }
+
+  .card-top {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    margin-bottom: 6px;
+  }
+
+  .card-class {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex: 1;
+    min-width: 0;
+  }
+
+  .escalated-flag {
+    font-size: 10px;
+    background: var(--red-dim);
+    border: 1px solid rgba(231,76,60,0.4);
+    color: var(--red);
+    border-radius: 4px;
+    padding: 1px 5px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
+  .card-conf {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--amber);
+    flex-shrink: 0;
+    margin-left: 8px;
+  }
+
+  .conf-bar-bg {
+    height: 3px;
+    background: var(--surface);
+    border-radius: 2px;
+    margin-bottom: 8px;
+    overflow: hidden;
+  }
+
+  .conf-bar-fill {
+    height: 100%;
+    border-radius: 2px;
+    transition: width 0.4s ease;
+  }
+
+  .card-meta {
+    font-size: 11px;
+    color: var(--text-muted);
+    margin-bottom: 10px;
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px;
+    line-height: 1.5;
+  }
+
+  .card-meta .sep { color: var(--text-faint); }
+
+  .card-actions {
+    display: flex;
+    gap: 6px;
+  }
+
+  .btn {
+    flex: 1;
+    padding: 6px 0;
+    border-radius: 6px;
+    font-size: 11px;
+    font-weight: 600;
+    border: 1px solid transparent;
+    cursor: pointer;
+    transition: all 0.15s;
+    text-align: center;
+  }
+
+  .btn-approve  { background: var(--teal-dim); border-color: rgba(0,212,170,0.4); color: var(--teal); }
+  .btn-approve:hover  { background: rgba(0,212,170,0.25); border-color: var(--teal); }
+  .btn-escalate { background: var(--amber-dim); border-color: rgba(245,166,35,0.4); color: var(--amber); }
+  .btn-escalate:hover { background: rgba(245,166,35,0.25); border-color: var(--amber); }
+  .btn-block    { background: var(--red-dim); border-color: rgba(231,76,60,0.4); color: var(--red); }
+  .btn-block:hover    { background: rgba(231,76,60,0.25); border-color: var(--red); }
+
+  .empty-queue {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    height: 120px;
+    color: var(--text-faint);
+    font-size: 12px;
+    gap: 8px;
+    text-align: center;
+    padding: 20px;
+  }
+
+  .empty-queue svg { opacity: 0.4; }
+  .empty-queue strong { color: var(--teal); font-size: 13px; }
+
+  /* ─── AUDIT LOG ─── */
+  .audit-section {
+    border-top: 1px solid var(--border);
+    flex-shrink: 0;
+  }
+
+  .audit-toggle {
+    width: 100%;
+    background: none;
+    border: none;
+    color: var(--text-muted);
+    font-family: inherit;
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.8px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 18px;
+    cursor: pointer;
+    transition: color 0.15s;
+  }
+
+  .audit-toggle:hover { color: var(--text); }
+  .audit-toggle .chevron { transition: transform 0.2s; font-size: 10px; }
+  .audit-toggle.open .chevron { transform: rotate(180deg); }
+
+  .audit-toggle-right {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .audit-count-badge {
+    background: var(--teal-dim);
+    border: 1px solid rgba(0,212,170,0.3);
+    color: var(--teal);
+    font-size: 10px;
+    font-weight: 700;
+    border-radius: 8px;
+    padding: 1px 6px;
+    display: none;
+  }
+
+  .audit-body {
+    display: none;
+    max-height: 150px;
+    overflow-y: auto;
+    padding: 0 12px 6px;
+    scrollbar-width: thin;
+    scrollbar-color: var(--border) transparent;
+  }
+
+  .audit-body.open { display: block; }
+  .audit-body::-webkit-scrollbar { width: 4px; }
+  .audit-body::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+  .audit-desc {
+    font-size: 10px;
+    color: var(--text-faint);
+    padding: 0 6px 6px;
+    line-height: 1.4;
+  }
+
+  .audit-entry {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 5px 0;
+    border-bottom: 1px solid rgba(255,255,255,0.04);
+    font-size: 11px;
+    color: var(--text-muted);
+  }
+
+  .audit-entry:last-child { border-bottom: none; }
+
+  .audit-icon { font-size: 12px; flex-shrink: 0; }
+  .audit-name { font-weight: 500; color: var(--text); flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .audit-conf { color: var(--text-faint); flex-shrink: 0; }
+  .audit-time { color: var(--text-faint); font-size: 10px; margin-left: auto; flex-shrink: 0; }
+
+  .audit-empty { font-size: 11px; color: var(--text-faint); padding: 6px 6px 4px; font-style: italic; }
+
+  .export-btn {
+    margin: 4px 12px 10px;
+    background: var(--purple-light);
+    border: 1px solid var(--border);
+    color: var(--purple);
+    font-family: inherit;
+    font-size: 11px;
+    font-weight: 600;
+    padding: 6px 12px;
+    border-radius: 6px;
+    cursor: pointer;
+    width: calc(100% - 24px);
+    transition: background 0.15s;
+  }
+
+  .export-btn:hover { background: rgba(97,51,190,0.25); }
+
+  /* ─── TOOLTIP ─── */
+  .leaflet-tooltip {
+    background: var(--surface2) !important;
+    border: 1px solid var(--border) !important;
+    color: var(--text) !important;
+    font-family: 'Inter', sans-serif !important;
+    font-size: 12px !important;
+    font-weight: 500 !important;
+    border-radius: 6px !important;
+    padding: 6px 10px !important;
+    box-shadow: 0 4px 16px rgba(0,0,0,0.4) !important;
+    white-space: nowrap !important;
+  }
+
+  .leaflet-tooltip::before { display: none !important; }
+
+  /* ─── TOAST ─── */
+  #toast {
+    position: fixed;
+    bottom: 20px;
+    left: 50%;
+    transform: translateX(-50%) translateY(80px);
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    color: var(--text);
+    font-size: 12px;
+    font-weight: 500;
+    padding: 8px 16px;
+    border-radius: 20px;
+    z-index: 9999;
+    transition: transform 0.3s ease;
+    pointer-events: none;
+  }
+
+  #toast.show { transform: translateX(-50%) translateY(0); }
+
+  /* ─── WELCOME MODAL ─── */
+  #welcome-modal {
+    position: fixed;
+    inset: 0;
+    background: rgba(10, 10, 18, 0.92);
+    backdrop-filter: blur(10px);
+    z-index: 5000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+    animation: fade-in 0.3s ease;
+  }
+
+  @keyframes fade-in {
+    from { opacity: 0; }
+    to   { opacity: 1; }
+  }
+
+  @keyframes slide-up {
+    from { opacity: 0; transform: translateY(20px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+
+  .welcome-inner {
+    background: var(--surface);
+    border: 1px solid rgba(97, 51, 190, 0.4);
+    border-radius: 16px;
+    padding: 36px 40px 32px;
+    max-width: 720px;
+    width: 100%;
+    box-shadow: 0 32px 80px rgba(0,0,0,0.6), 0 0 0 1px rgba(97,51,190,0.1);
+    animation: slide-up 0.35s ease;
+  }
+
+  .welcome-eyebrow {
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    color: var(--purple);
+    margin-bottom: 12px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .welcome-eyebrow::before {
+    content: '';
+    display: inline-block;
+    width: 20px;
+    height: 2px;
+    background: var(--purple);
+    border-radius: 1px;
+  }
+
+  .welcome-title {
+    font-size: 26px;
+    font-weight: 700;
+    color: var(--text);
+    margin-bottom: 14px;
+    line-height: 1.25;
+    letter-spacing: -0.4px;
+  }
+
+  .welcome-title em {
+    color: var(--amber);
+    font-style: normal;
+  }
+
+  .welcome-desc {
+    font-size: 14px;
+    color: var(--text-muted);
+    line-height: 1.65;
+    margin-bottom: 10px;
+    max-width: 580px;
+  }
+
+  .welcome-steps {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 12px;
+    margin: 24px 0 28px;
+  }
+
+  .welcome-step {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 16px;
+  }
+
+  .step-num {
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    background: var(--purple-light);
+    border: 1px solid rgba(97,51,190,0.4);
+    color: var(--purple);
+    font-size: 11px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 10px;
+  }
+
+  .step-title {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text);
+    margin-bottom: 6px;
+  }
+
+  .step-desc {
+    font-size: 11px;
+    color: var(--text-muted);
+    line-height: 1.55;
+  }
+
+  .welcome-actions {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+  }
+
+  .welcome-btn {
+    background: var(--purple);
+    border: none;
+    color: #fff;
+    font-family: inherit;
+    font-size: 14px;
+    font-weight: 600;
+    padding: 12px 28px;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: background 0.15s, transform 0.1s;
+    letter-spacing: -0.2px;
+  }
+
+  .welcome-btn:hover {
+    background: #7144d4;
+    transform: translateY(-1px);
+  }
+
+  .welcome-btn:active { transform: translateY(0); }
+
+  .welcome-footer {
+    font-size: 11px;
+    color: var(--text-faint);
+  }
+
+  .welcome-footer strong { color: var(--text-muted); }
+</style>
+</head>
+<body>
+
+<!-- ─── WELCOME MODAL ─── -->
+<div id="welcome-modal">
+  <div class="welcome-inner">
+    <div class="welcome-eyebrow">Wherobots + Felt · Trust Layer Demo</div>
+    <h1 class="welcome-title">You have <em>25 anomalies</em> awaiting a trust decision.</h1>
+    <p class="welcome-desc">
+      Wherobots processed 847 GB of aerial LiDAR, SAR imagery, and drone thermal data across the
+      Permian Basin Pipeline Network. The AI surfaced 25 infrastructure anomalies — each with a
+      confidence score. Before a field operator can act on any of them, someone has to decide
+      which outputs are trustworthy enough.
+    </p>
+    <p class="welcome-desc">
+      That decision layer doesn't exist yet in most geospatial stacks. This is what it looks like.
+    </p>
+    <div class="welcome-steps">
+      <div class="welcome-step">
+        <div class="step-num">1</div>
+        <div class="step-title">Set your threshold</div>
+        <div class="step-desc">Drag the slider to define your confidence cutoff. High-confidence outputs are auto-approved. Low-confidence are auto-blocked. Everything in between comes to you.</div>
+      </div>
+      <div class="welcome-step">
+        <div class="step-num">2</div>
+        <div class="step-title">Work the review queue</div>
+        <div class="step-desc">Each flagged detection shows its classification, source, and confidence score. Approve it for field action, escalate it for a second opinion, or block it from operators.</div>
+      </div>
+      <div class="welcome-step">
+        <div class="step-num">3</div>
+        <div class="step-title">Every decision is logged</div>
+        <div class="step-desc">The audit trail records who decided what, at what confidence, and when — for compliance, accountability, and continuous model improvement.</div>
+      </div>
+    </div>
+    <div class="welcome-actions">
+      <button class="welcome-btn" id="welcome-btn">Begin Review →</button>
+      <div class="welcome-footer">
+        Built for <strong>infrastructure inspection</strong> · <strong>disaster response triage</strong> · <strong>agricultural anomaly review</strong>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ─── HEADER ─── -->
+<header>
+  <div class="logo">Ground<span>Truth</span></div>
+  <div class="tagline">The trust layer between AI outputs and operator decisions</div>
+  <div class="four-questions">
+    <span class="check">Source ✓</span>
+    <span style="color:var(--text-faint)">·</span>
+    <span class="check">Storage ✓</span>
+    <span style="color:var(--text-faint)">·</span>
+    <span class="check">Output Format ✓</span>
+    <span style="color:var(--text-faint)">·</span>
+    <span class="ask">Trust ?</span>
+  </div>
+</header>
+
+<!-- ─── SCENARIO BAR ─── -->
+<div class="scenario-bar">
+  <div class="scenario-item">
+    <span class="scenario-label">Site</span>
+    Permian Basin Pipeline Network
+  </div>
+  <div class="scenario-sep">·</div>
+  <div class="scenario-item">
+    <span class="scenario-label">Processed by</span>
+    Wherobots Cloud · 847 GB
+  </div>
+  <div class="scenario-sep">·</div>
+  <div class="scenario-item">
+    <span class="scenario-label">Sources</span>
+    Aerial LiDAR · SAR Imagery · Drone Thermal · Satellite Multispectral
+  </div>
+  <div class="scenario-sep">·</div>
+  <div class="scenario-item">
+    <span class="scenario-label">Run</span>
+    May 5–6, 2026
+  </div>
+  <div class="scenario-status">
+    <span class="status-dot"></span>
+    Awaiting operator review
+  </div>
+</div>
+
+<!-- ─── MAIN ─── -->
+<main>
+  <div id="map"></div>
+
+  <div id="panel">
+    <!-- SLIDER -->
+    <div class="slider-section">
+      <div class="slider-label-row">
+        <div>
+          <div class="slider-title">Confidence Threshold</div>
+          <div class="slider-desc">The AI scores each detection 0–100%. You set the bar. High scores are auto-approved, low scores are blocked, and the middle comes to your queue.</div>
+        </div>
+        <div class="slider-value" id="threshold-display">75%</div>
+      </div>
+      <input type="range" id="threshold-slider" min="40" max="95" value="75" />
+      <div class="threshold-zones">
+        <div class="zone-pill approved">
+          <div class="zone-dot"></div>Auto-approved
+          <span class="zone-count" id="count-approved">—</span>
+        </div>
+        <div class="zone-pill flagged">
+          <div class="zone-dot"></div>In review
+          <span class="zone-count" id="count-flagged">—</span>
+        </div>
+        <div class="zone-pill blocked">
+          <div class="zone-dot"></div>Blocked
+          <span class="zone-count" id="count-blocked">—</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- REVIEW QUEUE -->
+    <div class="queue-header">
+      <div class="queue-header-top">
+        <div class="queue-title">Review Queue</div>
+        <div class="queue-badge" id="queue-badge">0</div>
+      </div>
+      <div class="queue-desc">Detections below your threshold that need a human decision before reaching field operators. Click a dot on the map or a card below to inspect. Click any card to fly the map to that location.</div>
+    </div>
+    <div class="queue-list" id="queue-list"></div>
+
+    <!-- AUDIT LOG -->
+    <div class="audit-section">
+      <button class="audit-toggle" id="audit-toggle">
+        <span>Audit Log</span>
+        <div class="audit-toggle-right">
+          <span class="audit-count-badge" id="audit-count-badge">0</span>
+          <span class="chevron">▼</span>
+        </div>
+      </button>
+      <div class="audit-body" id="audit-body">
+        <div class="audit-desc">Every approve, block, or escalate is recorded here with confidence score and timestamp — for compliance and model feedback.</div>
+        <div class="audit-empty" id="audit-empty">No decisions recorded yet.</div>
+      </div>
+      <button class="export-btn" id="export-btn">Export Log as JSON</button>
+    </div>
+  </div>
+</main>
+
+<div id="toast"></div>
+
+<script>
+// ─── MOCK DATA ──────────────────────────────────────────────────────────────
+// Confidence thresholds mirror site-intelligence-agent/src/confidence.py:
+//   HIGH   >= 75  → auto-approve (teal)
+//   PARTIAL 50–74 → flagged for review (amber)
+//   LOW    < 50   → blocked (red)
+
+const DETECTIONS = [
+  // AUTO-APPROVED (>= 75)
+  { id: 'D-001', lat: 31.8423, lng: -102.3671, confidence: 94, classification: 'Pipeline Deformation',   location: 'Valve Station Alpha',       data_source: 'Aerial LiDAR',            ts: '2026-05-05T08:14:00Z' },
+  { id: 'D-002', lat: 31.9102, lng: -102.7845, confidence: 88, classification: 'Structural Anomaly',     location: 'Section 3B — Midland',       data_source: 'SAR Imagery',             ts: '2026-05-05T09:02:00Z' },
+  { id: 'D-003', lat: 31.7655, lng: -102.5310, confidence: 92, classification: 'Corrosion Risk',         location: 'Pump Station 7',             data_source: 'Drone Thermal',           ts: '2026-05-05T10:45:00Z' },
+  { id: 'D-004', lat: 32.0234, lng: -103.1122, confidence: 83, classification: 'Thermal Variance',       location: 'North Corridor Delta',       data_source: 'Satellite Multispectral', ts: '2026-05-05T11:20:00Z' },
+  { id: 'D-005', lat: 31.6891, lng: -102.9034, confidence: 79, classification: 'Subsidence Indicator',   location: 'Sector 12 — Odessa',         data_source: 'Aerial LiDAR',            ts: '2026-05-05T12:05:00Z' },
+  { id: 'D-006', lat: 31.9788, lng: -102.4567, confidence: 91, classification: 'Pipeline Deformation',   location: 'Junction Station Echo',      data_source: 'SAR Imagery',             ts: '2026-05-05T13:30:00Z' },
+  { id: 'D-007', lat: 31.8011, lng: -103.0445, confidence: 85, classification: 'Corrosion Risk',         location: 'Section 7A — Permian Basin', data_source: 'Drone Thermal',           ts: '2026-05-05T14:15:00Z' },
+  { id: 'D-008', lat: 32.1034, lng: -102.6789, confidence: 76, classification: 'Structural Anomaly',     location: 'Valve Station Beta',         data_source: 'Aerial LiDAR',            ts: '2026-05-05T15:00:00Z' },
+  { id: 'D-009', lat: 31.7223, lng: -102.1934, confidence: 89, classification: 'Thermal Variance',       location: 'East Grid Monitor 4',        data_source: 'Satellite Multispectral', ts: '2026-05-05T15:55:00Z' },
+  { id: 'D-010', lat: 31.9543, lng: -103.3201, confidence: 97, classification: 'Subsidence Indicator',   location: 'Deep Formation Site F',      data_source: 'SAR Imagery',             ts: '2026-05-05T16:40:00Z' },
+  // FLAGGED (50–74)
+  { id: 'D-011', lat: 31.8901, lng: -102.8823, confidence: 71, classification: 'Corrosion Risk',         location: 'Section 9C — Midland',       data_source: 'Drone Thermal',           ts: '2026-05-05T07:30:00Z' },
+  { id: 'D-012', lat: 31.6432, lng: -103.2134, confidence: 63, classification: 'Pipeline Deformation',   location: 'Valve Station Delta',        data_source: 'SAR Imagery',             ts: '2026-05-05T08:50:00Z' },
+  { id: 'D-013', lat: 32.0678, lng: -102.5901, confidence: 58, classification: 'Structural Anomaly',     location: 'North Ridge Access',         data_source: 'Aerial LiDAR',            ts: '2026-05-05T09:45:00Z' },
+  { id: 'D-014', lat: 31.7789, lng: -102.4012, confidence: 68, classification: 'Thermal Variance',       location: 'Section 2A — Permian Basin', data_source: 'Satellite Multispectral', ts: '2026-05-05T10:10:00Z' },
+  { id: 'D-015', lat: 31.9312, lng: -102.1456, confidence: 54, classification: 'Subsidence Indicator',   location: 'Eastern Monitor Grid',       data_source: 'SAR Imagery',             ts: '2026-05-05T11:30:00Z' },
+  { id: 'D-016', lat: 31.6109, lng: -102.7223, confidence: 73, classification: 'Corrosion Risk',         location: 'Pump Station 3',             data_source: 'Drone Thermal',           ts: '2026-05-05T12:55:00Z' },
+  { id: 'D-017', lat: 32.1456, lng: -103.0678, confidence: 61, classification: 'Pipeline Deformation',   location: 'West Corridor Gamma',        data_source: 'Aerial LiDAR',            ts: '2026-05-05T13:40:00Z' },
+  { id: 'D-018', lat: 31.8234, lng: -102.6534, confidence: 66, classification: 'Structural Anomaly',     location: 'Junction Station Foxtrot',   data_source: 'Satellite Multispectral', ts: '2026-05-05T14:25:00Z' },
+  // BLOCKED (< 50)
+  { id: 'D-019', lat: 31.7012, lng: -103.4123, confidence: 41, classification: 'Thermal Variance',       location: 'Remote Site Z-7',            data_source: 'Satellite Multispectral', ts: '2026-05-04T22:10:00Z' },
+  { id: 'D-020', lat: 31.5678, lng: -102.3456, confidence: 33, classification: 'Corrosion Risk',         location: 'Section 14 — Flagged Zone',  data_source: 'SAR Imagery',             ts: '2026-05-04T23:05:00Z' },
+  { id: 'D-021', lat: 32.2341, lng: -102.8901, confidence: 48, classification: 'Subsidence Indicator',   location: 'North Access Point K',       data_source: 'Aerial LiDAR',            ts: '2026-05-05T00:30:00Z' },
+  { id: 'D-022', lat: 31.6789, lng: -103.1567, confidence: 27, classification: 'Pipeline Deformation',   location: 'Deep Survey Grid 9',         data_source: 'Drone Thermal',           ts: '2026-05-05T01:45:00Z' },
+  { id: 'D-023', lat: 31.9876, lng: -102.2789, confidence: 44, classification: 'Structural Anomaly',     location: 'East Boundary Monitor',      data_source: 'Satellite Multispectral', ts: '2026-05-05T02:20:00Z' },
+  { id: 'D-024', lat: 31.7345, lng: -102.8012, confidence: 38, classification: 'Thermal Variance',       location: 'Section 11 — Odessa',        data_source: 'SAR Imagery',             ts: '2026-05-05T03:15:00Z' },
+  { id: 'D-025', lat: 32.0912, lng: -103.2456, confidence: 22, classification: 'Corrosion Risk',         location: 'Remote Site Z-12',           data_source: 'Aerial LiDAR',            ts: '2026-05-05T04:00:00Z' },
+];
+
+const overrides = {};
+const escalated = new Set();
+const auditLog  = [];
+
+// ─── MAP INIT ────────────────────────────────────────────────────────────────
+const map = L.map('map', {
+  center: [31.88, -102.78],
+  zoom: 9,
+  zoomControl: true,
+  attributionControl: true,
+});
+
+L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+  attribution: '© <a href="https://carto.com/">CARTO</a>',
+  subdomains: 'abcd',
+  maxZoom: 19,
+}).addTo(map);
+
+// ─── MAP LEGEND (custom control) ─────────────────────────────────────────────
+const LegendControl = L.Control.extend({
+  options: { position: 'bottomleft' },
+  onAdd() {
+    const div = L.DomUtil.create('div', 'map-legend');
+    div.innerHTML = `
+      <div class="map-legend-title">Detection Status</div>
+      <div class="map-legend-item"><div class="legend-dot approved"></div>Auto-approved — AI confidence above threshold</div>
+      <div class="map-legend-item"><div class="legend-dot flagged"></div>In review — awaiting your decision</div>
+      <div class="map-legend-item"><div class="legend-dot blocked"></div>Blocked — confidence too low to act on</div>
+      <div class="map-legend-hint">Click any dot to inspect · Click a card to fly to location</div>
+    `;
+    L.DomEvent.disableClickPropagation(div);
+    return div;
+  }
+});
+new LegendControl().addTo(map);
+
+// ─── STATE ───────────────────────────────────────────────────────────────────
+let threshold = 75;
+
+function getTier(det) {
+  if (overrides[det.id] === 'approved') return 'approved';
+  if (overrides[det.id] === 'blocked')  return 'blocked';
+  if (det.confidence >= threshold) return 'approved';
+  if (det.confidence >= 50)        return 'flagged';
+  return 'blocked';
+}
+
+const COLOR = { approved: '#00d4aa', flagged: '#f5a623', blocked: '#e74c3c' };
+
+// ─── MARKERS ─────────────────────────────────────────────────────────────────
+const markers = {};
+
+DETECTIONS.forEach(det => {
+  const circle = L.circleMarker([det.lat, det.lng], markerOpts(getTier(det)));
+
+  circle.bindTooltip(
+    `<strong>${det.classification}</strong><br>${det.location}<br>Confidence: <strong>${det.confidence}%</strong> · ${det.data_source}`,
+    { permanent: false, direction: 'top', offset: [0, -10] }
+  );
+
+  circle.on('click', () => {
+    const card = document.getElementById('card-' + det.id);
+    if (card) {
+      card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      card.classList.remove('pulse', 'highlighted');
+      void card.offsetWidth;
+      card.classList.add('highlighted', 'pulse');
+      setTimeout(() => card.classList.remove('pulse'), 900);
+    }
+  });
+
+  circle.addTo(map);
+  markers[det.id] = circle;
+});
+
+function markerOpts(tier) {
+  return {
+    radius: 9,
+    fillColor: COLOR[tier],
+    color: '#0f0f14',
+    weight: 2,
+    opacity: 1,
+    fillOpacity: tier === 'blocked' ? 0.5 : 0.9,
+  };
+}
+
+function updateMarker(det) {
+  markers[det.id].setStyle(markerOpts(getTier(det)));
+}
+
+// ─── RENDER ──────────────────────────────────────────────────────────────────
+function render() {
+  let approved = 0, flagged = 0, blocked = 0;
+  DETECTIONS.forEach(d => {
+    const t = getTier(d);
+    if (t === 'approved') approved++;
+    else if (t === 'flagged') flagged++;
+    else blocked++;
+    updateMarker(d);
+  });
+
+  document.getElementById('count-approved').textContent = approved;
+  document.getElementById('count-flagged').textContent  = flagged;
+  document.getElementById('count-blocked').textContent  = blocked;
+
+  const flaggedDets = DETECTIONS.filter(d => getTier(d) === 'flagged');
+  document.getElementById('queue-badge').textContent = flaggedDets.length;
+
+  const qList = document.getElementById('queue-list');
+  qList.innerHTML = '';
+
+  if (flaggedDets.length === 0) {
+    qList.innerHTML = `<div class="empty-queue">
+      <svg width="28" height="28" fill="none" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="1.5"/><path d="M9 12l2 2 4-4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+      <strong>Queue is clear</strong>
+      All detections have been reviewed or auto-routed. Adjust the threshold to bring more into the queue.
+    </div>`;
+    return;
+  }
+
+  flaggedDets.forEach(det => qList.appendChild(buildCard(det)));
+}
+
+function buildCard(det) {
+  const div = document.createElement('div');
+  div.className = 'det-card';
+  div.id = 'card-' + det.id;
+
+  const confPct = det.confidence;
+  const barColor = confPct >= 70 ? '#f5a623' : confPct >= 55 ? '#e8883a' : '#e74c3c';
+  const ts = new Date(det.ts);
+  const timeStr = ts.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+    + ' ' + ts.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
+
+  div.innerHTML = `
+    <div class="card-top">
+      <div class="card-class">
+        ${det.classification}
+        ${escalated.has(det.id) ? '<span class="escalated-flag">ESCALATED</span>' : ''}
+      </div>
+      <div class="card-conf">${det.confidence}%</div>
+    </div>
+    <div class="conf-bar-bg">
+      <div class="conf-bar-fill" style="width:${confPct}%;background:${barColor}"></div>
+    </div>
+    <div class="card-meta">
+      ${det.location}
+      <span class="sep">·</span>
+      ${det.data_source}
+      <span class="sep">·</span>
+      ${timeStr}
+    </div>
+    <div class="card-actions">
+      <button class="btn btn-approve"  data-id="${det.id}" data-action="approve">Approve</button>
+      <button class="btn btn-escalate" data-id="${det.id}" data-action="escalate">Escalate</button>
+      <button class="btn btn-block"    data-id="${det.id}" data-action="block">Block</button>
+    </div>
+  `;
+
+  div.addEventListener('click', (e) => {
+    if (e.target.closest('.btn')) return;
+    map.flyTo([det.lat, det.lng], 12, { duration: 0.9 });
+    setTimeout(() => markers[det.id].openTooltip(), 950);
+  });
+
+  div.querySelectorAll('.btn').forEach(btn => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      handleAction(det, btn.dataset.action);
+    });
+  });
+
+  return div;
+}
+
+function handleAction(det, action) {
+  if (action === 'escalate') {
+    escalated.add(det.id);
+    logAudit(det, 'escalate');
+    showToast(`Escalated: ${det.classification} (${det.confidence}%)`);
+    render();
+    renderAuditLog();
+    return;
+  }
+  overrides[det.id] = action === 'approve' ? 'approved' : 'blocked';
+  escalated.delete(det.id);
+  logAudit(det, action);
+  showToast(action === 'approve'
+    ? `Approved: ${det.classification} (${det.confidence}%) — cleared for field action`
+    : `Blocked: ${det.classification} (${det.confidence}%) — removed from operator view`
+  );
+  render();
+  renderAuditLog();
+}
+
+// ─── AUDIT LOG ───────────────────────────────────────────────────────────────
+function logAudit(det, action) {
+  auditLog.unshift({
+    action,
+    id: det.id,
+    classification: det.classification,
+    location: det.location,
+    confidence: det.confidence,
+    data_source: det.data_source,
+    ts_detection: det.ts,
+    ts_decision: new Date().toISOString(),
+  });
+}
+
+function renderAuditLog() {
+  const body  = document.getElementById('audit-body');
+  const empty = document.getElementById('audit-empty');
+  const badge = document.getElementById('audit-count-badge');
+  const toggle = document.getElementById('audit-toggle');
+
+  const decided = auditLog.filter(e => e.action !== 'escalate').length;
+  badge.textContent = auditLog.length;
+  badge.style.display = auditLog.length > 0 ? 'inline-flex' : 'none';
+
+  empty.style.display = auditLog.length === 0 ? 'block' : 'none';
+
+  body.querySelectorAll('.audit-entry').forEach(el => el.remove());
+
+  auditLog.forEach(entry => {
+    const row = document.createElement('div');
+    row.className = 'audit-entry';
+    const icon  = entry.action === 'approve' ? '✓' : entry.action === 'block' ? '✗' : '⚑';
+    const color = entry.action === 'approve' ? 'var(--teal)' : entry.action === 'block' ? 'var(--red)' : 'var(--amber)';
+    const t = new Date(entry.ts_decision);
+    const timeStr = t.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    row.innerHTML = `
+      <span class="audit-icon" style="color:${color}">${icon}</span>
+      <span class="audit-name">${entry.classification}</span>
+      <span class="audit-conf">${entry.confidence}%</span>
+      <span class="audit-time">${timeStr}</span>
+    `;
+    body.insertBefore(row, empty);
+  });
+
+  if (auditLog.length === 1) {
+    body.classList.add('open');
+    toggle.classList.add('open');
+  }
+}
+
+// ─── SLIDER ──────────────────────────────────────────────────────────────────
+const slider  = document.getElementById('threshold-slider');
+const display = document.getElementById('threshold-display');
+
+function updateSliderTrack() {
+  const pct = ((slider.value - slider.min) / (slider.max - slider.min)) * 100;
+  slider.style.setProperty('--pct', pct + '%');
+}
+
+slider.addEventListener('input', () => {
+  threshold = parseInt(slider.value);
+  display.textContent = threshold + '%';
+  updateSliderTrack();
+  render();
+});
+
+updateSliderTrack();
+
+// ─── AUDIT TOGGLE ────────────────────────────────────────────────────────────
+document.getElementById('audit-toggle').addEventListener('click', () => {
+  document.getElementById('audit-body').classList.toggle('open');
+  document.getElementById('audit-toggle').classList.toggle('open');
+});
+
+// ─── EXPORT ──────────────────────────────────────────────────────────────────
+document.getElementById('export-btn').addEventListener('click', () => {
+  const payload = JSON.stringify(auditLog, null, 2);
+  const write = () => {
+    const ta = document.createElement('textarea');
+    ta.value = payload;
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand('copy');
+    document.body.removeChild(ta);
+    showToast('Audit log copied to clipboard');
+  };
+  if (navigator.clipboard) {
+    navigator.clipboard.writeText(payload).then(() => showToast('Audit log copied to clipboard')).catch(write);
+  } else {
+    write();
+  }
+});
+
+// ─── WELCOME MODAL ───────────────────────────────────────────────────────────
+document.getElementById('welcome-btn').addEventListener('click', () => {
+  const modal = document.getElementById('welcome-modal');
+  modal.style.transition = 'opacity 0.25s ease';
+  modal.style.opacity = '0';
+  setTimeout(() => modal.remove(), 260);
+});
+
+// ─── TOAST ───────────────────────────────────────────────────────────────────
+let toastTimer;
+function showToast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 2600);
+}
+
+// ─── INIT ────────────────────────────────────────────────────────────────────
+render();
+renderAuditLog();
+</script>
+</body>
+</html>
